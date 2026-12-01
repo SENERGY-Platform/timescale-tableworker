@@ -41,9 +41,13 @@ func Timescale(ctx context.Context, wg *sync.WaitGroup) (host string, port int, 
 		i++
 		c, err = testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{
 			ContainerRequest: testcontainers.ContainerRequest{
-				Image:           "timescale/timescaledb-ha:pg17-ts2.29",
-				Tmpfs:           map[string]string{},
-				WaitingFor:      wait.ForListeningPort("5432/tcp"),
+				Image: "timescale/timescaledb-ha:pg17-ts2.29",
+				Tmpfs: map[string]string{},
+				WaitingFor: wait.ForAll(
+					wait.ForListeningPort("5432/tcp"),
+					// the image starts a temporary server for its init scripts first
+					wait.ForLog("database system is ready to accept connections").WithOccurrence(2),
+				),
 				ExposedPorts:    []string{"5432/tcp"},
 				AlwaysPullImage: false,
 				Env: map[string]string{
@@ -65,7 +69,7 @@ func Timescale(ctx context.Context, wg *sync.WaitGroup) (host string, port int, 
 	if err != nil {
 		return host, port, user, pw, db, err
 	}
-	port = portStr.Int()
+	port = int(portStr.Num())
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
