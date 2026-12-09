@@ -109,7 +109,7 @@ func NewHandler(c config.Config, wg *sync.WaitGroup, ctx context.Context) (handl
 		db:                     db,
 		distributed:            c.UseDistributedHypertables,
 		replication:            strconv.Itoa(c.HypertableReplicationFactor),
-		deviceRepo:             client.NewClient(c.DeviceManagerUrl, nil),
+		deviceRepo:             client.NewClient(c.DeviceRepositoryUrl, nil),
 		ctx:                    ctx,
 		conf:                   c,
 		producer:               producer,

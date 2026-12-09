@@ -44,7 +44,7 @@ type Config struct {
 	UseDistributedHypertables   bool
 	HypertableReplicationFactor int `json:"HypertableReplicationFactor"`
 
-	DeviceManagerUrl string `json:"DeviceManagerUrl"`
+	DeviceRepositoryUrl string `json:"DeviceRepositoryUrl"`
 
 	DevNotificationsUrl string `json:"DevNotificationsUrl"`
 
