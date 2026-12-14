@@ -168,10 +168,9 @@ func (handler *Handler) handleDeviceTypeUpdate(dt devicetypes.DeviceType, t time
 						// remove outdated fields
 						for _, rm := range removed {
 							util.Logger.Debug("removing field " + rm.ColumnName + " from view " + viewName)
-							rxStr := ",[^,]*(" + rm.ColumnName + ",.*" + rm.ColumnName + ")"
-							rx, err := regexp.Compile(rxStr)
+							rx, err := viewColumnRx(tx, rm.ColumnName)
 							if err != nil {
-								return errors.Join(baseError, errors.New("unable to compile regexp "+rxStr), err)
+								return errors.Join(baseError, err)
 							}
 							viewDefinition = rx.ReplaceAllString(viewDefinition, "")
 						}
@@ -458,6 +457,25 @@ func (handler *Handler) backupAndDropCA(deviceId, viewSchema, viewName, viewDefi
 		return backupTable, errors.Join(errors.New("unable to drop view"), err)
 	}
 	return
+}
+
+// viewColumnRx matches the select list entry of columnName in a continuous aggregate definition, including the comma before it.
+// PostgreSQL prints identifiers in view definitions as quote_ident does, so a simple lower case name such as state appears
+// without quotes; columnName itself is always quoted. The reference is preceded by "(" or by the table qualifier's ".",
+// so that state does not match inside last_state.
+func viewColumnRx(tx *sql.Tx, columnName string) (*regexp.Regexp, error) {
+	var ident string
+	err := tx.QueryRow("SELECT quote_ident($1);", strings.TrimSuffix(strings.TrimPrefix(columnName, "\""), "\"")).Scan(&ident)
+	if err != nil {
+		return nil, errors.Join(errors.New("unable to quote column name "+columnName), err)
+	}
+	ident = regexp.QuoteMeta(ident)
+	rxStr := ",[^,]*[(.]" + ident + ",.*" + ident
+	rx, err := regexp.Compile(rxStr)
+	if err != nil {
+		return nil, errors.Join(errors.New("unable to compile regexp "+rxStr), err)
+	}
+	return rx, nil
 }
 
 func (handler *Handler) createCA(viewSchema, viewName, viewDefinition string, materializedOnly bool, tx *sql.Tx) (err error) {

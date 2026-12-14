@@ -1250,6 +1250,52 @@ func TestHandler(t *testing.T) {
 			t.Errorf("continuous aggregate differs from the raw aggregation in %d rows after recompression", n)
 		}
 	})
+
+	// PostgreSQL prints simple lower case column names unquoted in view definitions, see viewColumnRx (SNRGY-5228)
+	t.Run("device type update drops an unquoted column from a continuous aggregate", func(t *testing.T) {
+		topLevelService := func(serviceId string, vars ...models.ContentVariable) models.Service {
+			service := csService(serviceId)
+			service.Outputs = []models.Content{}
+			for _, v := range vars {
+				service.Outputs = append(service.Outputs, models.Content{
+					ContentVariable:   v,
+					Serialization:     models.JSON,
+					ProtocolSegmentId: "urn:infai:ses:protocol-segment:0d211842-cef8-41ec-ab6b-9dbc31bc3a65",
+				})
+			}
+			return service
+		}
+		service := topLevelService("urn:infai:ses:service:"+uuid.NewString(), csVar("last_state", models.String), csVar("state", models.String))
+		dt := testDtPut(t, csDt(service), now)
+		deviceId := testDevicePut(t, models.Device{LocalId: "unquoted-" + uuid.NewString(), Name: "unquoted", DeviceTypeId: dt.Id}, now.Add(2*time.Second))
+		table := csTableName(t, deviceId, service.Id)
+		if t.Failed() {
+			t.FailNow()
+		}
+		csExec(t, "INSERT INTO \""+table+"\"(last_state, state, time) VALUES ('a', 'b', '2020-01-01T00:00:00Z');")
+		csExec(t, "CREATE MATERIALIZED VIEW \""+table+"_ld\" WITH (timescaledb.continuous) AS SELECT time_bucket(INTERVAL '1 day', time) AS time, last(last_state, time) AS last_state, last(state, time) AS state FROM \""+table+"\" GROUP BY 1 WITH NO DATA;")
+		csExec(t, "CALL refresh_continuous_aggregate('\""+table+"_ld\"', NULL, NULL);")
+		if def := csString(t, "SELECT view_definition FROM timescaledb_information.continuous_aggregates WHERE view_name = $1;", table+"_ld"); strings.Contains(def, "\"state\"") {
+			t.Fatalf("test precondition: expected state unquoted in the view definition, got\n%s", def)
+		}
+
+		dt.Services[0] = topLevelService(service.Id, csVar("last_state", models.String), csVar("action", models.String))
+		testDtPut(t, dt, now.Add(24*time.Hour))
+		if t.Failed() {
+			t.FailNow()
+		}
+
+		columns := csString(t, "SELECT string_agg(column_name, ',' ORDER BY column_name) FROM information_schema.columns WHERE table_name = $1;", table+"_ld")
+		if columns != "action,last_state,time" {
+			t.Errorf("unexpected columns of the continuous aggregate: %s", columns)
+		}
+		if v := csString(t, "SELECT last_state FROM \""+table+"_ld\";"); v != "a" {
+			t.Errorf("continuous aggregate lost data: last_state = %q", v)
+		}
+		if n := csInt(t, "SELECT count(*) FROM \""+table+"\";"); n != 1 {
+			t.Errorf("row count changed: %d", n)
+		}
+	})
 }
 
 type testProducer struct {
