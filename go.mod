@@ -5,7 +5,7 @@ go 1.27
 require (
 	github.com/IBM/sarama v1.62.0
 	github.com/SENERGY-Platform/api-docs-provider/lib/client v0.0.3
-	github.com/SENERGY-Platform/developer-notifications v0.0.10
+	github.com/SENERGY-Platform/developer-notifications v0.0.12
 	github.com/SENERGY-Platform/device-repository v1.0.0
 	github.com/SENERGY-Platform/go-service-base/struct-logger v0.8.2
 	github.com/SENERGY-Platform/models/go v0.0.0-20261124133222-4fa8ec1f8523
